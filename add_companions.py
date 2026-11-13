@@ -172,7 +172,7 @@ def add_entries(apps_json: Path, entries: list[dict]) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Add UtilityBelt, UI Report Tool, Ekxel, Codebase Dashboard and "
-                                             "GitHub Updater to the App Launcher.")
+                                             "GitHub Updater to the Launchpad.")
     ap.add_argument("--utilitybelt", metavar="FOLDER", help="where UtilityBelt is cloned")
     ap.add_argument("--ui-report-tool", metavar="FOLDER", help="where UI Report Tool is cloned")
     ap.add_argument("--ekxel", metavar="FOLDER", help="where Ekxel (the sheets repo) is cloned")

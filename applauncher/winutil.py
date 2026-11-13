@@ -15,7 +15,7 @@ IS_WINDOWS = sys.platform == "win32"
 # taskbar groups the window with the pinned shortcut instead of showing a
 # separate "pythonw" button.
 APP_USER_MODEL_ID = "ClodCode.AppLauncher"
-WINDOW_TITLE = "App Launcher"
+WINDOW_TITLE = "Launchpad"
 
 
 def enable_dpi_awareness() -> None:

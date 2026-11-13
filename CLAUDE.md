@@ -1,4 +1,4 @@
-# App Launcher - notes for Claude
+# Launchpad - notes for Claude
 
 A Windows tkinter launcher (standard library only). The app list is `apps.json`;
 `README.md` documents every field. Tests: `python -m unittest discover -s tests`

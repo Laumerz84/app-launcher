@@ -1,4 +1,6 @@
-# App Launcher
+# Launchpad
+
+(Formerly "App Launcher"; the folder, the `applauncher` package and the repo keep the old name.)
 
 One small window that starts your own tools with one click. Plain Python + tkinter, nothing to install. Everything lives in this
 folder.
@@ -55,7 +57,7 @@ GitHub Updater's card opens its window; its daily check at login is separate
 
 ## Use it
 
-Start menu > **App Launcher** (right-click it > **Pin to taskbar** to keep it on
+Start menu > **Launchpad** (right-click it > **Pin to taskbar** to keep it on
 the taskbar). Or run `pythonw launcher.pyw` from this folder.
 
 | Key | Does |
@@ -97,7 +99,7 @@ the window. The size is remembered in `apps.json` (`"layout"`).
 
 ## Terminal edition
 
-Start menu > **App Launcher Terminal** (or `python terminal.py` from this folder) opens a
+Start menu > **Launchpad Terminal** (or `python terminal.py` from this folder) opens a
 console window. Type a program's name or number and press Enter to start it. Spaces, capitals
 and punctuation don't matter, and the start of a name is enough when only one program fits
 (`orion`, `rmd`, `14`). Any words after the name are passed to the program. The other commands
@@ -257,7 +259,7 @@ only to `apps.json`.
 
 ## The Start menu shortcut
 
-`powershell -File install-shortcut.ps1` creates `App Launcher.lnk` in the
+`powershell -File install-shortcut.ps1` creates `Launchpad.lnk` in the
 Start menu Programs folder: target `pythonw.exe` (the real one, resolved from
 `python`), argument `launcher.pyw`, start in this folder, icon `launcher.ico`.
 It also stores an AppUserModelID in the shortcut, matching the one the running

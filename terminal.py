@@ -1,6 +1,6 @@
-"""App Launcher, terminal edition: a console window where you type a program's name to start it.
+"""Launchpad, terminal edition: a console window where you type a program's name to start it.
 
-    python terminal.py            (or the Start menu shortcut "App Launcher Terminal")
+    python terminal.py            (or the Start menu shortcut "Launchpad Terminal")
 
 The list is apps.json (the same one the window launcher uses) plus every project folder next to
 this one that has something runnable (see applauncher/discover.py), so new projects appear
@@ -37,7 +37,7 @@ def enable_vt() -> None:
     mode = ctypes.c_uint32()
     if kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
         kernel32.SetConsoleMode(handle, mode.value | 0x0004)   # ENABLE_VIRTUAL_TERMINAL_PROCESSING
-    kernel32.SetConsoleTitleW("App Launcher Terminal")
+    kernel32.SetConsoleTitleW("Launchpad Terminal")
 
 
 class Launcher:
@@ -177,7 +177,7 @@ def main() -> None:
     enable_vt()
     launcher = Launcher()
     launcher.load()
-    print(f"{BOLD}{CYAN}App Launcher Terminal{RESET}  {GREY}type a name to start it, 'help' for more, 'exit' to close{RESET}")
+    print(f"{BOLD}{CYAN}Launchpad Terminal{RESET}  {GREY}type a name to start it, 'help' for more, 'exit' to close{RESET}")
     launcher.show()
     while True:
         try:

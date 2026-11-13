@@ -90,7 +90,7 @@ class BuildTests(UiCase):
         app = self.make()
         self.assertEqual([a.name for a in app.apps], list(self.names))
         self.assertEqual(len(app.rows), 3)
-        self.assertEqual(self.root.title(), "App Launcher")
+        self.assertEqual(self.root.title(), "Launchpad")
         self.assertGreater(self.root.winfo_reqheight(), 3 * app.px(ROW_H))
 
     def test_icons_are_real_images_or_letter_badges(self):
@@ -457,7 +457,7 @@ class CommandLineTests(support.TmpDirTestCase):
                                  stdout=subprocess.PIPE, text=True, creationflags=CREATE_NO_WINDOW)
         self.addCleanup(lambda: (first.kill(), first.wait(10), first.stdout.close()))
         for _ in range(150):                      # wait until its window exists
-            if self._window_exists(f"App Launcher [{tag}]"):
+            if self._window_exists(f"Launchpad [{tag}]"):
                 break
             time.sleep(0.1)
         else:

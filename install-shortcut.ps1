@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Creates (or refreshes) the one Start menu shortcut, "App Launcher".
+  Creates (or refreshes) the one Start menu shortcut, "Launchpad".
 
 .DESCRIPTION
   Target:      pythonw.exe (so no console window appears)
@@ -10,7 +10,7 @@
   Also stamps the shortcut with the launcher's AppUserModelID so the pinned icon and the
   running window share one taskbar button.
 
-  After running it: press Start, find "App Launcher", right-click > Pin to taskbar.
+  After running it: press Start, find "Launchpad", right-click > Pin to taskbar.
   Re-run this script if Python is ever upgraded or the folder is moved.
 
   -Remove   deletes the shortcut instead.
@@ -21,7 +21,7 @@ param([switch]$Remove, [string]$Folder)
 $ErrorActionPreference = 'Stop'
 $here     = Split-Path -Parent $MyInvocation.MyCommand.Path
 $programs = if ($Folder) { $Folder } else { [Environment]::GetFolderPath('Programs') }
-$lnkPath  = Join-Path $programs 'App Launcher.lnk'
+$lnkPath  = Join-Path $programs 'Launchpad.lnk'
 
 if ($Remove) {
     if (Test-Path $lnkPath) { Remove-Item $lnkPath -Force; "Removed $lnkPath" } else { "No shortcut at $lnkPath" }
@@ -56,4 +56,4 @@ try { & python -m applauncher.aumid set $lnkPath } finally { Pop-Location }
 "  args   : $($lnk.Arguments)"
 "  start  : $here"
 "  icon   : $icon"
-"Now: Start > App Launcher > right-click > Pin to taskbar."
+"Now: Start > Launchpad > right-click > Pin to taskbar."

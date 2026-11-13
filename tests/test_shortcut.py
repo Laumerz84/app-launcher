@@ -28,7 +28,7 @@ class InstallerTests(support.TmpDirTestCase):
         done = powershell("-File", str(SCRIPT), "-Folder", str(self.tmp))
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         shortcuts = list(self.tmp.glob("*.lnk"))
-        self.assertEqual([s.name for s in shortcuts], ["App Launcher.lnk"])
+        self.assertEqual([s.name for s in shortcuts], ["Launchpad.lnk"])
         info = read_shortcut(shortcuts[0])
         self.assertTrue(info["target"].lower().endswith("\\pythonw.exe"), info)
         self.assertNotIn("windowsapps", info["target"].lower())      # the real interpreter, not the store alias
@@ -47,7 +47,7 @@ class InstallerTests(support.TmpDirTestCase):
     def test_the_shortcut_command_actually_starts_the_launcher(self):
         """Run exactly what the shortcut would (pythonw launcher.pyw) in smoke-test mode."""
         powershell("-File", str(SCRIPT), "-Folder", str(self.tmp))
-        info = read_shortcut(self.tmp / "App Launcher.lnk")
+        info = read_shortcut(self.tmp / "Launchpad.lnk")
         done = subprocess.run(f'"{info["target"]}" {info["args"]} --smoke-test 1 --invisible --apps "{self.write_json("a.json", {"apps": []})}"',
                               cwd=info["cwd"], timeout=60, creationflags=CREATE_NO_WINDOW)
         self.assertEqual(done.returncode, 0)

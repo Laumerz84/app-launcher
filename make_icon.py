@@ -1,7 +1,8 @@
 """Generate launcher.ico (multi-size, 16 to 256 px) - pure Python, no Pillow.
 
-The picture: a blue rounded square holding a 2x2 grid of tiles, one of them
-lit up. Every size is drawn from scratch (not shrunk from the big one) so the
+The picture (Launchpad, an original design): a dark rounded tile with a bold
+swept-back dart streaking up and to the right, three tapering speed trails
+behind it. Every size is drawn from scratch (not shrunk from the big one) so the
 small ones stay crisp.
 
     python make_icon.py            # writes launcher.ico next to this file
@@ -16,10 +17,40 @@ from pathlib import Path
 from applauncher import gfx
 
 SIZES = (16, 24, 32, 48, 64, 128, 256)
-BLUE_TOP = (52, 137, 255)
-BLUE_BOTTOM = (8, 62, 158)
-TILE = (255, 255, 255)
-LIT = (110, 231, 240)
+TILE_TOP = (38, 44, 70)
+TILE_BOTTOM = (12, 14, 26)
+DART_NOSE = (255, 214, 64)
+DART_TAIL = (255, 96, 48)
+TRAIL = (96, 214, 255)
+_R2 = math.sqrt(0.5)
+SCALE = 1.22
+TIP, HALF, NOTCH = 0.30, 0.21, 0.10          # dart, in units along / across the flight line
+TRAILS = ((0.0, 0.035, -0.34, 0.048),        # (offset across, start, end, half-width) of each streak
+          (0.135, -0.02, -0.24, 0.036),
+          (-0.135, -0.02, -0.24, 0.036))
+TRAILS_SMALL = ((0.0, 0.035, -0.36, 0.07),)  # 16-24 px: one bold streak reads better than three blurry ones
+SHIFT = 0.025                                # moves the group so it sits centred on the tile
+
+
+def _over(base: tuple, color: tuple, alpha: float) -> tuple:
+    return tuple(base[i] * (1 - alpha) + color[i] * alpha for i in range(3))
+
+
+def _artwork(x: float, y: float, color: tuple, trails=TRAILS) -> tuple:
+    """Paint the dart and its trails over the tile colour at point (x, y) (0..1, y down)."""
+    dx, dy = x - 0.5, y - 0.5
+    u = (dx - dy) * _R2 / SCALE + SHIFT      # along the flight line (up and to the right)
+    v = (dx + dy) * _R2 / SCALE              # across it
+    for off, start, end, hw in trails:
+        if end <= u <= start:
+            t = (u - end) / (start - end)    # 0 at the tail, 1 at the front
+            if abs(v - off) <= hw * (0.25 + 0.75 * t):
+                color = _over(color, TRAIL, 0.25 + 0.75 * t)
+    av = abs(v)
+    if u <= TIP and av <= (TIP - u) * HALF / TIP and u >= NOTCH - av * NOTCH / HALF:
+        t = min(max((u + 0.02) / (TIP + 0.02), 0.0), 1.0)
+        color = _over(DART_TAIL, DART_NOSE, t)
+    return color
 
 
 def _sdf_round_rect(x: float, y: float, cx: float, cy: float, hx: float, hy: float, r: float) -> float:
@@ -31,16 +62,6 @@ def render(size: int) -> bytes:
     """RGBA bytes (straight alpha) for one square icon frame."""
     ss = 6 if size <= 32 else 4 if size <= 64 else 3
     margin, radius = 0.03, 0.22
-    tile, gap, tile_r = 0.27, 0.075, 0.075
-    span = 2 * tile + gap
-    origin = (1 - span) / 2
-    tiles = []
-    for row in range(2):
-        for col in range(2):
-            cx = origin + col * (tile + gap) + tile / 2
-            cy = origin + row * (tile + gap) + tile / 2
-            tiles.append((cx, cy, LIT if (row, col) == (1, 1) else TILE))
-
     out = bytearray(size * size * 4)
     inv = 1.0 / (size * ss)
     for py in range(size):
@@ -54,11 +75,7 @@ def render(size: int) -> bytes:
                     if d > 0:
                         continue
                     t = (x + y) / 2  # diagonal gradient
-                    color = tuple(BLUE_TOP[i] * (1 - t) + BLUE_BOTTOM[i] * t for i in range(3))
-                    for cx, cy, tc in tiles:
-                        if _sdf_round_rect(x, y, cx, cy, tile / 2, tile / 2, tile_r) <= 0:
-                            color = tc
-                            break
+                    color = _artwork(x, y, _over(TILE_TOP, TILE_BOTTOM, t), TRAILS_SMALL if size <= 24 else TRAILS)
                     acc_r += color[0]
                     acc_g += color[1]
                     acc_b += color[2]

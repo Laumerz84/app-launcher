@@ -1,4 +1,4 @@
-"""App Launcher - entry point.
+"""Launchpad - entry point.
 
 Run with pythonw (the Start menu shortcut does) so no console window appears:
 
@@ -17,8 +17,8 @@ try:
     from applauncher.ui import main
 except Exception as exc:  # pythonw has no console, so say it in a box
     import ctypes
-    ctypes.windll.user32.MessageBoxW(0, f"App Launcher could not start:\n\n{type(exc).__name__}: {exc}",
-                                     "App Launcher", 0x10)
+    ctypes.windll.user32.MessageBoxW(0, f"Launchpad could not start:\n\n{type(exc).__name__}: {exc}",
+                                     "Launchpad", 0x10)
     raise SystemExit(1)
 
 if __name__ == "__main__":
