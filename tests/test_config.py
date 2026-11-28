@@ -1,10 +1,12 @@
 """Loading and validating apps.json."""
+import datetime as dt
 import json
 import unittest
+from pathlib import Path
 
 import support  # noqa: F401  (sets up sys.path and temp dirs)
-from applauncher import config
-from applauncher.config import App
+from applauncher import config, usage
+from applauncher.config import App, MenuItem
 
 
 class LoadValidTests(support.TmpDirTestCase):
@@ -171,11 +173,152 @@ class ShippedFileTests(unittest.TestCase):
 
     def test_help_comes_first_and_documents_every_field(self):
         self.assertEqual(next(iter(self.raw)), "_help")
-        for field in ("name", "command", "args", "working_dir", "icon", "needs_console"):
+        for field in ("name", "short_name", "group", "hidden", "menu", "command", "args", "working_dir",
+                      "icon", "needs_console"):
             self.assertIn(field, self.raw["_help"])
+
+    def test_sample_apps_loads_cleanly(self):
+        result = config.load_apps(support.SAMPLE_APPS)
+        self.assertTrue(result.ok)
+        self.assertEqual(result.errors, [])
+        self.assertEqual(result.warnings, [])
 
     def test_at_most_nine_apps_have_number_keys_but_list_is_short(self):
         self.assertLessEqual(len(self.result.apps), 9)
+
+
+class IconGridFieldsTests(support.TmpDirTestCase):
+    def test_short_name_group_hidden_and_display_name(self):
+        path = self.write_json("apps.json", {"apps": [
+            {"name": "Very Long App Name", "short_name": "Short", "group": "Tools", "hidden": True,
+             "command": "a.exe"},
+            {"name": "Plain", "command": "b.exe"},
+        ]})
+        result = config.load_apps(path)
+        self.assertTrue(result.ok)
+        self.assertEqual(result.warnings, [])
+        a, b = result.apps
+        self.assertEqual(a.short_name, "Short")
+        self.assertEqual(a.display_name, "Short")
+        self.assertEqual(a.group, "Tools")
+        self.assertTrue(a.hidden)
+        self.assertEqual(b.display_name, "Plain")
+        self.assertEqual(b.group, "")
+        self.assertFalse(b.hidden)
+
+    def test_menu_items_and_to_app(self):
+        path = self.write_json("apps.json", {"apps": [{
+            "name": "Suite",
+            "command": "C:\\Tools\\suite.exe",
+            "working_dir": "C:\\Tools",
+            "menu": [
+                {"name": "Sub A", "command": "sub_a.exe", "args": ["--fast"], "options": "--quiet",
+                 "needs_console": True, "window": "Minimized", "_note": "first"},
+                {"name": "Sub B", "command": "sub_b.exe", "cwd": "C:\\Other", "args": "/c foo"},
+            ],
+        }]})
+        result = config.load_apps(path)
+        self.assertTrue(result.ok)
+        self.assertEqual(result.warnings, [])
+        (app,) = result.apps
+        self.assertEqual(len(app.menu), 2)
+        m0, m1 = app.menu
+        self.assertIsInstance(m0, MenuItem)
+        self.assertEqual(m0.note, "first")
+        sub0 = m0.to_app(app)
+        self.assertEqual(sub0.working_dir, "C:\\Tools")
+        self.assertEqual(sub0.args, ("--fast",))
+        self.assertEqual(sub0.options, "--quiet")
+        self.assertTrue(sub0.needs_console)
+        self.assertEqual(sub0.window, "minimized")
+        sub1 = m1.to_app(app)
+        self.assertEqual(sub1.working_dir, "C:\\Other")
+        self.assertEqual(sub1.args, "/c foo")
+        self.assertEqual(m0.to_app().working_dir, "")
+
+    def test_menu_validation_errors_and_warnings(self):
+        path = self.write_json("apps.json", {"apps": [
+            {"name": "BadMenuType", "command": "a.exe", "menu": "nope"},
+            {"name": "BadMenuItemType", "command": "a.exe", "menu": ["not-a-dict"]},
+            {"name": "BadMenuItemField", "command": "a.exe", "menu": [{"name": "Sub"}]},
+            {"name": "BadMenuWindow", "command": "a.exe", "menu": [
+                {"name": "Sub", "command": "b.exe", "window": "huge"}]},
+            {"name": "WarnMenuKey", "command": "a.exe", "menu": [
+                {"name": "Sub", "command": "b.exe", "bogus": 1}]},
+        ]})
+        result = config.load_apps(path)
+        self.assertTrue(result.ok)
+        self.assertEqual([a.name for a in result.apps], ["WarnMenuKey"])
+        self.assertEqual(len(result.errors), 4)
+        self.assertEqual(len(result.warnings), 1)
+        self.assertIn("bogus", result.warnings[0])
+
+    def test_layout_view(self):
+        for raw_view, expected in (("icons", "icons"), ("CARDS", "cards")):
+            path = self.write_json("apps.json", {"layout": {"width": 700, "height": 500, "view": raw_view},
+                                                 "apps": []})
+            result = config.load_apps(path)
+            self.assertEqual(result.warnings, [])
+            self.assertEqual(result.layout, {"width": 700, "height": 500, "view": expected})
+
+        bad = self.write_json("apps.json", {"layout": {"width": 700, "view": "grid"}, "apps": []})
+        res = config.load_apps(bad)
+        self.assertEqual(res.layout, {"width": 700})
+        self.assertEqual(len(res.warnings), 1)
+        self.assertIn("layout.view", res.warnings[0])
+
+    def test_set_hidden(self):
+        path = self.write_json("apps.json", {"apps": [{"name": "Alpha", "command": "a.exe"}]})
+        config.set_hidden(path, "Alpha", True, index=0)
+        self.assertTrue(config.load_apps(path).apps[0].hidden)
+        config.set_hidden(path, "Alpha", False)
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        self.assertNotIn("hidden", raw["apps"][0])
+        self.assertFalse(config.load_apps(path).apps[0].hidden)
+
+
+class UsageTests(support.TmpDirTestCase):
+    def test_usage_path_and_temp_detection(self):
+        apps_file = self.tmp / "apps.json"
+        self.assertEqual(usage.usage_path_for(apps_file), self.tmp / "usage.json")
+        self.assertEqual(usage.usage_path_for(self.tmp / "usage.json"), self.tmp / "usage.json")
+        self.assertTrue(usage.is_temp_path(apps_file))
+        self.assertFalse(usage.is_temp_path(Path("C:/ExampleWorkspace/apps.json")))
+
+    def test_load_missing_or_invalid_returns_empty(self):
+        apps_file = self.tmp / "apps.json"
+        self.assertEqual(usage.load_usage(apps_file), {})
+        (self.tmp / "usage.json").write_text("{not json", encoding="utf-8")
+        self.assertEqual(usage.load_usage(apps_file), {})
+
+    def test_skips_temp_by_default_and_writes_when_allow_temp(self):
+        apps_file = self.tmp / "apps.json"
+        t0 = dt.datetime(2026, 11, 28, 9, 0, 0, tzinfo=dt.timezone.utc)
+        t1 = dt.datetime(2026, 11, 28, 9, 5, 0, tzinfo=dt.timezone.utc)
+
+        self.assertFalse(usage.ensure_seen(apps_file, ["Alpha"], now=t0))
+        self.assertFalse(usage.record_open(apps_file, "Alpha", now=t0))
+        self.assertFalse((self.tmp / "usage.json").exists())
+
+        self.assertTrue(usage.ensure_seen(apps_file, ["Alpha", "Beta"], now=t0, allow_temp=True))
+        self.assertFalse(usage.ensure_seen(apps_file, ["Alpha", "Beta"], now=t1, allow_temp=True))
+        data = usage.load_usage(apps_file)
+        self.assertEqual(data["Alpha"], {"first_seen": "2026-11-28T09:00:00+00:00", "last_opened": None, "opens": 0})
+        self.assertEqual(data["Beta"], {"first_seen": "2026-11-28T09:00:00+00:00", "last_opened": None, "opens": 0})
+
+        self.assertTrue(usage.record_open(apps_file, "Alpha", now=t1, allow_temp=True))
+        self.assertTrue(usage.record_open(apps_file, "Gamma", now=t1, allow_temp=True))
+        data = usage.load_usage(apps_file)
+        self.assertEqual(data["Alpha"], {
+            "first_seen": "2026-11-28T09:00:00+00:00",
+            "last_opened": "2026-11-28T09:05:00+00:00",
+            "opens": 1,
+        })
+        self.assertEqual(data["Gamma"], {
+            "first_seen": "2026-11-28T09:05:00+00:00",
+            "last_opened": "2026-11-28T09:05:00+00:00",
+            "opens": 1,
+        })
 
 
 if __name__ == "__main__":

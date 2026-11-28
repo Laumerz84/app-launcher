@@ -10,3 +10,7 @@ launcher.log
 # Each person's own app list (paths on their PC). The first start copies apps.example.json to it.
 apps.json
 apps.json.tmp
+apps.*backup*.json
+apps.backup*.json
+usage.json
+usage.json.tmp

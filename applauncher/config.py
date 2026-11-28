@@ -14,26 +14,39 @@ import json
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 WINDOW_MODES = ("normal", "minimized", "hidden")
 THEMES = ("system", "light", "dark")
+VIEWS = ("icons", "cards")
 
 # Keys an entry may carry. Anything else (not starting with "_") earns a warning,
 # which catches typos such as "needsconsole".
 KNOWN_KEYS = {
-    "name", "command", "args", "working_dir", "cwd", "icon", "needs_console",
+    "name", "short_name", "group", "hidden", "menu",
+    "command", "args", "working_dir", "cwd", "icon", "needs_console",
     "window", "launch_all", "match", "stop_command", "stop_args", "options",
+}
+
+MENU_KEYS = {
+    "name", "command", "args", "working_dir", "cwd",
+    "needs_console", "window", "options",
 }
 
 HELP_TEXT: dict[str, Any] = {
     "about": "One entry per app in the 'apps' list below. Save the file and the launcher reloads it by itself. "
              "Keys starting with an underscore (like this _help) are comments and are ignored.",
-    "layout": "Optional, next to \"apps\": the window's size, e.g. {\"width\": 700, \"height\": 500}. The "
-              "window saves it when you resize it; cards flow into as many columns as fit the width.",
+    "layout": "Optional, next to \"apps\": the window's size and view, e.g. "
+              "{\"width\": 700, \"height\": 500, \"view\": \"icons\"}. "
+              "\"view\" can be \"icons\" or \"cards\". The window saves size when you resize it.",
     "theme": "Optional, next to \"apps\" (not inside an entry): \"system\" (default, follows the Windows "
              "light/dark app setting), \"light\" or \"dark\".",
     "name": "Text shown on the button. Required.",
+    "short_name": "Optional. Shorter label shown in icon view when the full name is long.",
+    "group": "Optional. Group name for organising entries (e.g. \"Tools\" or \"Games\").",
+    "hidden": "Optional, true or false (default false). Hides the entry from the main grid.",
+    "menu": "Optional. A list of sub-items (each with \"name\", \"command\", and optional args/working_dir/"
+            "needs_console/window/options/_note) shown in a popup menu instead of launching directly.",
     "command": "What to run. Required. An .exe / .cmd / .bat / .ps1 / .py / .pyw file, a program on PATH, "
                "or a document / web page to open with its default app (.html opens in your default browser, "
                "so does an https:// address). Environment variables like %USERPROFILE% are expanded.",
@@ -67,6 +80,30 @@ HELP_TEXT: dict[str, Any] = {
 
 
 @dataclass(frozen=True)
+class MenuItem:
+    name: str
+    command: str
+    args: tuple[str, ...] | str = ()
+    working_dir: str = ""
+    needs_console: bool = False
+    window: str = "normal"
+    options: str = ""
+    note: str = ""
+
+    def to_app(self, parent: Optional["App"] = None) -> "App":
+        return App(
+            name=self.name,
+            command=self.command,
+            args=self.args,
+            working_dir=self.working_dir or (parent.working_dir if parent else ""),
+            needs_console=self.needs_console,
+            window=self.window,
+            options=self.options,
+            note=self.note,
+        )
+
+
+@dataclass(frozen=True)
 class App:
     name: str
     command: str
@@ -81,6 +118,14 @@ class App:
     stop_command: str = ""
     stop_args: tuple[str, ...] | str = ()
     options: str = ""                   # launch options, appended to the command line as typed
+    short_name: str = ""
+    group: str = ""
+    hidden: bool = False
+    menu: tuple[MenuItem, ...] = ()
+
+    @property
+    def display_name(self) -> str:
+        return self.short_name or self.name
 
 
 @dataclass
@@ -108,53 +153,88 @@ def _describe(index: int, raw: Any) -> str:
     return f"entry {index + 1}" + (f" ({name!r})" if isinstance(name, str) and name.strip() else "")
 
 
+def _read_text(raw: dict[str, Any], key: str, *, required: bool = False, default: str = "") -> str:
+    value = raw.get(key, default)
+    if value is None:
+        value = default
+    if not isinstance(value, str):
+        raise ValueError(f"'{key}' must be text")
+    value = value.strip()
+    if required and not value:
+        raise ValueError(f"'{key}' is required")
+    return value
+
+
+def _read_bool(raw: dict[str, Any], key: str, default: bool) -> bool:
+    value = raw.get(key, default)
+    if not isinstance(value, bool):
+        raise ValueError(f"'{key}' must be true or false (no quotes)")
+    return value
+
+
+def _read_args(raw: dict[str, Any], key: str) -> tuple[str, ...] | str:
+    value = raw.get(key, [])
+    if value is None:
+        value = []
+    if isinstance(value, str):
+        return value
+    if isinstance(value, list):
+        for n, item in enumerate(value):
+            if not isinstance(item, str):
+                raise ValueError(f"{key} item {n + 1} must be text")
+        return tuple(value)
+    raise ValueError(f"'{key}' must be a list of text (or one text)")
+
+
+def _parse_menu_item(idx: int, item: Any, where: str, warnings: list[str]) -> MenuItem:
+    if not isinstance(item, dict):
+        raise ValueError(f"menu item {idx + 1} must be an object like {{\"name\": ..., \"command\": ...}}")
+    try:
+        name = _read_text(item, "name", required=True)
+        command = _read_text(item, "command", required=True)
+        args = _read_args(item, "args")
+        working_dir = _read_text(item, "working_dir") or _read_text(item, "cwd")
+        needs_console = _read_bool(item, "needs_console", False)
+        window = _read_text(item, "window", default="normal").lower() or "normal"
+        if window not in WINDOW_MODES:
+            raise ValueError(f"'window' must be one of {', '.join(WINDOW_MODES)}")
+        options = _read_text(item, "options")
+    except ValueError as exc:
+        raise ValueError(f"menu item {idx + 1}: {exc}") from exc
+
+    for key in item:
+        if not key.startswith("_") and key not in MENU_KEYS:
+            warnings.append(f"{where}, menu item {idx + 1}: unknown key '{key}' ignored")
+
+    note = item.get("_note", "")
+    return MenuItem(
+        name=name,
+        command=command,
+        args=args,
+        working_dir=working_dir,
+        needs_console=needs_console,
+        window=window,
+        options=options,
+        note=note if isinstance(note, str) else "",
+    )
+
+
 def _parse_entry(index: int, raw: Any, warnings: list[str]) -> App:
     """Return the App, or raise ValueError with a readable reason."""
     if not isinstance(raw, dict):
         raise ValueError("must be an object like {\"name\": ..., \"command\": ...}")
     where = _describe(index, raw)
 
-    def text(key: str, required: bool = False, default: str = "") -> str:
-        value = raw.get(key, default)
-        if value is None:
-            value = default
-        if not isinstance(value, str):
-            raise ValueError(f"'{key}' must be text")
-        value = value.strip()
-        if required and not value:
-            raise ValueError(f"'{key}' is required")
-        return value
-
-    def boolean(key: str, default: bool) -> bool:
-        value = raw.get(key, default)
-        if not isinstance(value, bool):
-            raise ValueError(f"'{key}' must be true or false (no quotes)")
-        return value
-
-    name = text("name", required=True)
-    command = text("command", required=True)
-
-    def arg_list(key: str) -> tuple[str, ...] | str:
-        value = raw.get(key, [])
-        if value is None:
-            value = []
-        if isinstance(value, str):
-            return value
-        if isinstance(value, list):
-            for n, item in enumerate(value):
-                if not isinstance(item, str):
-                    raise ValueError(f"{key} item {n + 1} must be text")
-            return tuple(value)
-        raise ValueError(f"'{key}' must be a list of text (or one text)")
-
-    args = arg_list("args")
-    stop_command = text("stop_command")
-    stop_args = arg_list("stop_args")
+    name = _read_text(raw, "name", required=True)
+    command = _read_text(raw, "command", required=True)
+    args = _read_args(raw, "args")
+    stop_command = _read_text(raw, "stop_command")
+    stop_args = _read_args(raw, "stop_args")
     if stop_args and not stop_command:
         warnings.append(f"{where}: stop_args is ignored without stop_command")
 
-    working_dir = text("working_dir") or text("cwd")
-    window = text("window", default="normal").lower() or "normal"
+    working_dir = _read_text(raw, "working_dir") or _read_text(raw, "cwd")
+    window = _read_text(raw, "window", default="normal").lower() or "normal"
     if window not in WINDOW_MODES:
         raise ValueError(f"'window' must be one of {', '.join(WINDOW_MODES)}")
 
@@ -167,6 +247,13 @@ def _parse_entry(index: int, raw: Any, warnings: list[str]) -> App:
         raise ValueError("'match' must be text or a list of text")
     match = tuple(m for m in (s.strip() for s in match_raw) if m)
 
+    menu_raw = raw.get("menu", [])
+    if menu_raw is None:
+        menu_raw = []
+    if not isinstance(menu_raw, list):
+        raise ValueError("'menu' must be a list of objects")
+    menu = tuple(_parse_menu_item(idx, item, where, warnings) for idx, item in enumerate(menu_raw))
+
     for key in raw:
         if not key.startswith("_") and key not in KNOWN_KEYS:
             warnings.append(f"{where}: unknown key '{key}' ignored")
@@ -177,15 +264,19 @@ def _parse_entry(index: int, raw: Any, warnings: list[str]) -> App:
         command=command,
         args=args,
         working_dir=working_dir,
-        icon=text("icon"),
-        needs_console=boolean("needs_console", False),
+        icon=_read_text(raw, "icon"),
+        needs_console=_read_bool(raw, "needs_console", False),
         window=window,
-        launch_all=boolean("launch_all", True),
+        launch_all=_read_bool(raw, "launch_all", True),
         match=match,
         note=note if isinstance(note, str) else "",
         stop_command=stop_command,
         stop_args=stop_args,
-        options=text("options"),
+        options=_read_text(raw, "options"),
+        short_name=_read_text(raw, "short_name"),
+        group=_read_text(raw, "group"),
+        hidden=_read_bool(raw, "hidden", False),
+        menu=menu,
     )
 
 
@@ -201,8 +292,17 @@ def parse_apps(data: Any) -> LoadResult:
             result.warnings.append(f"\"theme\" must be one of {', '.join(THEMES)} - following Windows")
         layout = data.get("layout", {})
         if isinstance(layout, dict):
-            result.layout = {k: v for k, v in layout.items()
-                             if k in ("width", "height") and isinstance(v, int) and not isinstance(v, bool) and v > 0}
+            parsed_layout: dict[str, Any] = {
+                k: v for k, v in layout.items()
+                if k in ("width", "height") and isinstance(v, int) and not isinstance(v, bool) and v > 0
+            }
+            if "view" in layout:
+                v = layout["view"]
+                if isinstance(v, str) and v.strip().lower() in VIEWS:
+                    parsed_layout["view"] = v.strip().lower()
+                else:
+                    result.warnings.append(f'"layout.view" must be one of {", ".join(VIEWS)} - ignored')
+            result.layout = parsed_layout
         else:
             result.warnings.append('"layout" must be like {"width": 700, "height": 500} - ignored')
         if entries is None:
@@ -298,6 +398,18 @@ def update_entry(path: str | os.PathLike[str], index: int, name: str, changes: d
 
 def set_options(path: str | os.PathLike[str], index: int, name: str, options: str) -> None:
     update_entry(path, index, name, {"options": options.strip()})
+
+
+def set_hidden(path: str | os.PathLike[str], name: str, hidden: bool, index: int = -1) -> None:
+    """Set or clear the 'hidden' flag on one entry."""
+    path = Path(path)
+    data, entries = _read_doc(path)
+    entry = entries[_find(entries, index, name, path)]
+    if hidden:
+        entry["hidden"] = True
+    else:
+        entry.pop("hidden", None)
+    _write_doc(path, data)
 
 
 def add_entry(path: str | os.PathLike[str], entry: dict[str, Any]) -> None:

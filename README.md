@@ -207,7 +207,11 @@ Backslashes in JSON must be doubled (`\\`); forward slashes also work in most pl
 | `command` | What to run. Required. See "What `command` can be" below. |
 | `args` | List of arguments, one string each (`["/c", "C:\\x\\a.cmd"]`), or one string that is passed as-is. |
 | `working_dir` | Folder to start in. Default: the folder that holds the command. |
-| `icon` | `.ico`, `.exe` or `.dll` path, optionally `"file,index"` (like a shortcut's icon location). Default: the command's own icon if it is a normal program, else a coloured letter badge. |
+| `icon` | `.ico`, `.exe` or `.dll` path, `"file,index"`, or `"glyph:<motif>"` (`tank`, `swords`, `radar`, `spreadsheet`, `terminal`, `cloud`, `mic`, `waveform`, `camera`, `orbit`, `home`, `dna`, `doc`, `sync`, `sparkles`, `database`, `monogram`). Default: the command's own icon if it is a normal program, else a crisp vector icon chosen automatically. |
+| `short_name` | Optional shorter label shown under the tile in Icon Grid view (the full `name` still shows in the status bar on hover). |
+| `group` | Optional section heading in Icon Grid view (e.g. `"Daily Tools"`). |
+| `hidden` | `true` moves the app out of the main grid into the bottom **Drawer (N)** popover. Default `false`. |
+| `menu` | Optional list of sub-items (`[{"name": "...", "command": "...", "args": [...]}]`), opened from the tile's `▾` badge or right-click menu. |
 | `needs_console` | `true` gives the app its own new console window (terminal programs). Default `false` (no console). |
 | `window` | `"normal"` (default), `"minimized"` or `"hidden"`: how the first window is shown. |
 | `options` | Launch options: text added to the end of the command line every time (see "Launch options"). |

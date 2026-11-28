@@ -57,34 +57,43 @@ class AppDialog:
         body.columnconfigure(0, weight=1)
 
         self.name = self._field(body, 0, "Name", app.name if app else "")
-        self.command = self._field(body, 2, "Program, script, file or web address", app.command if app else "",
+
+        compact = tk.Frame(body, bg=pal.window)
+        compact.grid(row=2, column=0, columnspan=2, sticky="we", pady=(self.px(10), 0))
+        compact.columnconfigure(0, weight=1)
+        compact.columnconfigure(1, weight=1)
+        self.short_name = self._compact_field(compact, 0, "Short label (optional)",
+                                              app.short_name if app else "", padx=(0, self.px(8)))
+        self.group = self._compact_field(compact, 1, "Group (optional)", app.group if app else "")
+
+        self.command = self._field(body, 3, "Program, script, file or web address", app.command if app else "",
                                    button=("Browse…", self._browse))
-        self.args = self._field(body, 4, "Arguments", self._orig_args)
-        self.options = self._field(body, 6, "Launch options", app.options if app else "",
+        self.args = self._field(body, 5, "Arguments", self._orig_args)
+        self.options = self._field(body, 7, "Launch options", app.options if app else "",
                                    button=("Options ▾", None))
         self.opt_note = tk.Label(body, text="", bg=pal.window, fg=pal.muted, font=self.f_small, anchor="w",
                                  justify="left")
-        self.opt_note.grid(row=8, column=0, columnspan=2, sticky="we", pady=(self.px(4), 0))
+        self.opt_note.grid(row=9, column=0, columnspan=2, sticky="we", pady=(self.px(4), 0))
 
         self.console = tk.BooleanVar(value=bool(app.needs_console) if app else False)
         tk.Checkbutton(body, text="Open in its own console window (for terminal programs)", variable=self.console,
                        bg=pal.window, fg=pal.text, activebackground=pal.window, activeforeground=pal.text,
                        selectcolor=pal.card, font=self.f, anchor="w", bd=0, highlightthickness=0,
-                       command=self._update_preview).grid(row=9, column=0, columnspan=2, sticky="w",
+                       command=self._update_preview).grid(row=10, column=0, columnspan=2, sticky="w",
                                                           pady=(self.px(10), 0))
 
         tk.Label(body, text="Runs", bg=pal.window, fg=pal.text, font=self.f_label, anchor="w") \
-            .grid(row=10, column=0, columnspan=2, sticky="we", pady=(self.px(12), self.px(2)))
+            .grid(row=11, column=0, columnspan=2, sticky="we", pady=(self.px(12), self.px(2)))
         self.preview = tk.Label(body, text="", bg=pal.card, fg=pal.muted, font=self.f_mono, anchor="w",
                                 justify="left", padx=self.px(8), pady=self.px(6), wraplength=self.px(470))
-        self.preview.grid(row=11, column=0, columnspan=2, sticky="we")
+        self.preview.grid(row=12, column=0, columnspan=2, sticky="we")
 
         self.error = tk.Label(body, text="", bg=pal.window, fg=pal.error, font=self.f_small, anchor="w",
                               justify="left", wraplength=self.px(470))
-        self.error.grid(row=12, column=0, columnspan=2, sticky="we", pady=(self.px(6), 0))
+        self.error.grid(row=13, column=0, columnspan=2, sticky="we", pady=(self.px(6), 0))
 
         buttons = tk.Frame(body, bg=pal.window)
-        buttons.grid(row=13, column=0, columnspan=2, sticky="e", pady=(self.px(8), 0))
+        buttons.grid(row=14, column=0, columnspan=2, sticky="e", pady=(self.px(8), 0))
         self._button(buttons, "Cancel", self.close, primary=False).pack(side="right")
         self._button(buttons, "Save" if app else "Add", self.save, primary=True) \
             .pack(side="right", padx=(0, self.px(8)))
@@ -142,6 +151,18 @@ class AppDialog:
                 self.opt_button = b
         return var
 
+    def _compact_field(self, parent: tk.Frame, col: int, label: str, value: str,
+                       padx: tuple[int, int] = (0, 0)) -> tk.StringVar:
+        p = self.pal
+        tk.Label(parent, text=label, bg=p.window, fg=p.text, font=self.f_label, anchor="w") \
+            .grid(row=0, column=col, sticky="we", padx=padx, pady=(0, self.px(3)))
+        var = tk.StringVar(value=value)
+        tk.Entry(parent, textvariable=var, bg=p.card, fg=p.text, insertbackground=p.text, relief="flat",
+                 font=self.f, highlightthickness=1, highlightbackground=p.card_border,
+                 highlightcolor=p.accent, selectbackground=p.accent, selectforeground=p.on_accent) \
+            .grid(row=1, column=col, sticky="we", padx=padx, ipady=self.px(5))
+        return var
+
     def _button(self, parent: tk.Misc, text: str, fn: Callable, primary: bool) -> tk.Button:
         p = self.pal
         bg, fg, active = (p.accent, p.on_accent, p.accent_hover) if primary else (p.secondary, p.text,
@@ -154,7 +175,8 @@ class AppDialog:
     def _current(self) -> App:
         return App(name=self.name.get().strip() or "app", command=self.command.get().strip(),
                    args=self.args.get().strip(), working_dir=self.app.working_dir if self.app else "",
-                   needs_console=self.console.get(), options=self.options.get().strip())
+                   needs_console=self.console.get(), options=self.options.get().strip(),
+                   short_name=self.short_name.get().strip(), group=self.group.get().strip())
 
     def _browse(self) -> None:
         start = os.path.dirname(os.path.expandvars(self.command.get().strip())) or os.path.expanduser("~")
@@ -240,8 +262,14 @@ class AppDialog:
         if not name:
             self.error.configure(text="Give it a name - that's the text on its card.")
             return
-        fields: dict = {"name": name, "command": command, "options": self.options.get().strip(),
-                        "needs_console": self.console.get() or None}
+        fields: dict = {
+            "name": name,
+            "short_name": self.short_name.get().strip(),
+            "group": self.group.get().strip(),
+            "command": command,
+            "options": self.options.get().strip(),
+            "needs_console": self.console.get() or None,
+        }
         args = self.args.get().strip()
         if not self.app or args != self._orig_args:      # untouched arguments keep their original list form
             fields["args"] = args

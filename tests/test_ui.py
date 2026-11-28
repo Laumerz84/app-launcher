@@ -67,7 +67,7 @@ class UiCase(support.TmpDirTestCase):
     def make(self, **kw):
         options = dict(scan=lambda: list(self.running), launch_fn=self.launched, edit_fn=self.edited.append,
                        stop_fn=self.never_stop, dark=False, threaded=False, timers=False,
-                       ico_path=support.ROOT / "launcher.ico")
+                       ico_path=support.ROOT / "launcher.ico", view="cards")
         options.update(kw)
         self.app = LauncherApp(self.root, self.path, **options)
         return self.app

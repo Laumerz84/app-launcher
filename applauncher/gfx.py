@@ -147,6 +147,90 @@ def circle_png(diameter: int, fill: Color, bg: Optional[Color], border: Optional
     return rounded_rect_png(diameter, diameter, diameter / 2.0, fill, bg, border, border_w)
 
 
+def squircle_png(size: int, radius: float, top_fill: Color, bottom_fill: Color,
+                 bg: Optional[Color] = None, border: Optional[Color] = None,
+                 border_w: float = 1.0, sheen: float = 0.07) -> bytes:
+    """4x-supersampled SDF squircle with top-to-bottom gradient and crisp highlight rim."""
+    radius = max(0.0, min(radius, size / 2.0))
+    if border is None:
+        border_w = 0.0
+    ss = 4
+    inv = 1.0 / ss
+    half = size / 2.0
+    hr = half - radius
+    channels = 3 if bg is not None else 4
+    out = bytearray(size * size * channels)
+    denom = max(1, size - 1)
+    for py in range(size):
+        t = py / denom
+        base_r = top_fill[0] * (1.0 - t) + bottom_fill[0] * t
+        base_g = top_fill[1] * (1.0 - t) + bottom_fill[1] * t
+        base_b = top_fill[2] * (1.0 - t) + bottom_fill[2] * t
+        # Subtle top inner specular lift on the upper 18% of the squircle
+        if sheen > 0.0 and t < 0.18:
+            lift = sheen * (1.0 - t / 0.18)
+            base_r = base_r + (255.0 - base_r) * lift
+            base_g = base_g + (255.0 - base_g) * lift
+            base_b = base_b + (255.0 - base_b) * lift
+        for px in range(size):
+            # Fast interior check: far inside the inner border needs no supersampling
+            qx0 = abs(px + 0.5 - half) - hr
+            qy0 = abs(py + 0.5 - half) - hr
+            d_center = math.hypot(max(qx0, 0.0), max(qy0, 0.0)) + min(max(qx0, qy0), 0.0) - radius
+            if d_center <= -(border_w + 1.2):
+                o = (py * size + px) * channels
+                out[o] = int(base_r + 0.5)
+                out[o + 1] = int(base_g + 0.5)
+                out[o + 2] = int(base_b + 0.5)
+                if channels == 4:
+                    out[o + 3] = 255
+                continue
+            if d_center >= 1.2:
+                if bg is not None:
+                    o = (py * size + px) * 3
+                    out[o], out[o + 1], out[o + 2] = bg
+                continue
+            acc_r = acc_g = acc_b = acc_a = 0.0
+            for sy in range(ss):
+                yy = py + (sy + 0.5) * inv
+                qy = abs(yy - half) - hr
+                for sx in range(ss):
+                    xx = px + (sx + 0.5) * inv
+                    qx = abs(xx - half) - hr
+                    d = math.hypot(max(qx, 0.0), max(qy, 0.0)) + min(max(qx, qy), 0.0) - radius
+                    if d <= 0.0:
+                        acc_a += 1.0
+                        if border is not None and d > -border_w:
+                            acc_r += border[0]
+                            acc_g += border[1]
+                            acc_b += border[2]
+                        else:
+                            acc_r += base_r
+                            acc_g += base_g
+                            acc_b += base_b
+            cov = acc_a / (ss * ss)
+            o = (py * size + px) * channels
+            if bg is not None:
+                if cov <= 0.0:
+                    out[o], out[o + 1], out[o + 2] = bg
+                else:
+                    fg_r, fg_g, fg_b = acc_r / acc_a, acc_g / acc_a, acc_b / acc_a
+                    out[o] = int(bg[0] * (1.0 - cov) + fg_r * cov + 0.5)
+                    out[o + 1] = int(bg[1] * (1.0 - cov) + fg_g * cov + 0.5)
+                    out[o + 2] = int(bg[2] * (1.0 - cov) + fg_b * cov + 0.5)
+            elif acc_a > 0.0:
+                out[o] = int(min(255.0, acc_r / acc_a) + 0.5)
+                out[o + 1] = int(min(255.0, acc_g / acc_a) + 0.5)
+                out[o + 2] = int(min(255.0, acc_b / acc_a) + 0.5)
+                out[o + 3] = int(cov * 255.0 + 0.5)
+    return png_encode(size, size, bytes(out), channels=channels)
+
+
+def halo_dot_png(diameter: int, fill: Color, halo: Color, halo_w: float = 2.0) -> bytes:
+    """Anti-aliased status circle with a solid outer halo ring (RGBA, transparent outside)."""
+    return circle_png(diameter, fill, None, border=halo, border_w=halo_w)
+
+
 # --------------------------------------------------------------------------- resampling
 def resize_rgba(width: int, height: int, pixels: bytes, new_w: int, new_h: int) -> bytes:
     """Bilinear resize of an RGBA buffer (premultiplied while blending, so edges stay clean)."""

@@ -1,9 +1,13 @@
 {
   "_help": {
     "about": "One entry per app in the 'apps' list below. Save the file and the launcher reloads it by itself. Keys starting with an underscore (like this _help) are comments and are ignored.",
-    "layout": "Optional, next to \"apps\": the window's size, e.g. {\"width\": 700, \"height\": 500}. The window saves it when you resize it; cards flow into as many columns as fit the width.",
+    "layout": "Optional, next to \"apps\": the window's size and view, e.g. {\"width\": 700, \"height\": 500, \"view\": \"icons\"}. \"view\" can be \"icons\" or \"cards\". The window saves size when you resize it.",
     "theme": "Optional, next to \"apps\" (not inside an entry): \"system\" (default, follows the Windows light/dark app setting), \"light\" or \"dark\".",
     "name": "Text shown on the button. Required.",
+    "short_name": "Optional. Shorter label shown in icon view when the full name is long.",
+    "group": "Optional. Group name for organising entries (e.g. \"Tools\" or \"Games\").",
+    "hidden": "Optional, true or false (default false). Hides the entry from the main grid.",
+    "menu": "Optional. A list of sub-items (each with \"name\", \"command\", and optional args/working_dir/needs_console/window/options/_note) shown in a popup menu instead of launching directly.",
     "command": "What to run. Required. An .exe / .cmd / .bat / .ps1 / .py / .pyw file, a program on PATH, or a document / web page to open with its default app (.html opens in your default browser, so does an https:// address). Environment variables like %USERPROFILE% are expanded.",
     "args": "Optional. A list of arguments, one string per argument: [\"/c\", \"C:\\\\tools\\\\thing.cmd\"]. A single string is also accepted and passed as-is. Remember to double every backslash in JSON.",
     "working_dir": "Optional. Folder the app starts in. If left out, the folder that holds the command is used.",
