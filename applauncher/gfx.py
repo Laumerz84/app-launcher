@@ -231,6 +231,101 @@ def halo_dot_png(diameter: int, fill: Color, halo: Color, halo_w: float = 2.0) -
     return circle_png(diameter, fill, None, border=halo, border_w=halo_w)
 
 
+def tile_card_png(width: int, height: int, radius: float,
+                  top_fill: Color, bottom_fill: Color,
+                  bg: Optional[Color] = None,
+                  border: Optional[Color] = None, border_w: float = 1.0,
+                  sheen: float = 0.04,
+                  top_accent: Optional[Color] = None, accent_h: int = 2,
+                  accent_alpha: float = 0.88) -> bytes:
+    """Fast analytic-SDF anti-aliased card with subtle vertical gradient, crisp border,
+    delicate upper-edge highlight, and optional thin top accent stripe."""
+    width = max(4, int(width))
+    height = max(4, int(height))
+    radius = max(0.0, min(radius, width / 2.0, height / 2.0))
+    if border is None:
+        border_w = 0.0
+    cap = int(max(radius, border_w)) + 2
+    cov_cache: dict[int, tuple[list[float], list[float]]] = {}
+    channels = 3 if bg is not None else 4
+    out = bytearray(width * height * channels)
+    denom = max(1, height - 1)
+    bar_bottom = border_w + max(0, accent_h)
+
+    for y in range(height):
+        key = min(y, height - 1 - y)
+        rep_y = key
+        if key >= cap:
+            key, rep_y = cap, height // 2
+        pair = cov_cache.get(key)
+        if pair is None:
+            pair = _row_coverage(rep_y, width, height, radius, border_w)
+            cov_cache[key] = pair
+        outer, inner = pair
+
+        t = y / denom
+        fr = top_fill[0] * (1.0 - t) + bottom_fill[0] * t
+        fg = top_fill[1] * (1.0 - t) + bottom_fill[1] * t
+        fb = top_fill[2] * (1.0 - t) + bottom_fill[2] * t
+        if sheen > 0.0 and y <= max(2, int(height * 0.16)):
+            lift = sheen * (1.0 - y / max(3.0, height * 0.16))
+            fr += (255.0 - fr) * lift
+            fg += (255.0 - fg) * lift
+            fb += (255.0 - fb) * lift
+        if top_accent is not None and accent_h > 0 and y < bar_bottom:
+            a_cov = accent_alpha * _clamp01(bar_bottom - y)
+            if y < border_w:
+                a_cov *= 0.85
+            fr = fr * (1.0 - a_cov) + top_accent[0] * a_cov
+            fg = fg * (1.0 - a_cov) + top_accent[1] * a_cov
+            fb = fb * (1.0 - a_cov) + top_accent[2] * a_cov
+
+        br_c = border[0] if border is not None else 0
+        bg_c = border[1] if border is not None else 0
+        bb_c = border[2] if border is not None else 0
+        row_off = y * width * channels
+
+        if bg is not None:
+            b0, b1, b2 = bg
+            for x in range(width):
+                ao = outer[x]
+                ai = inner[x]
+                o = row_off + x * 3
+                if ai >= 0.999:
+                    out[o] = int(fr + 0.5)
+                    out[o + 1] = int(fg + 0.5)
+                    out[o + 2] = int(fb + 0.5)
+                elif ao <= 0.001:
+                    out[o], out[o + 1], out[o + 2] = b0, b1, b2
+                else:
+                    ring = ao - ai
+                    inv = 1.0 - ao
+                    out[o] = int(b0 * inv + fr * ai + br_c * ring + 0.5)
+                    out[o + 1] = int(b1 * inv + fg * ai + bg_c * ring + 0.5)
+                    out[o + 2] = int(b2 * inv + fb * ai + bb_c * ring + 0.5)
+        else:
+            for x in range(width):
+                ao = outer[x]
+                if ao <= 0.001:
+                    continue
+                ai = inner[x]
+                o = row_off + x * 4
+                if ai >= 0.999:
+                    out[o] = int(fr + 0.5)
+                    out[o + 1] = int(fg + 0.5)
+                    out[o + 2] = int(fb + 0.5)
+                    out[o + 3] = 255
+                else:
+                    ring = ao - ai
+                    inv_a = 1.0 / ao
+                    out[o] = int(min(255.0, (fr * ai + br_c * ring) * inv_a) + 0.5)
+                    out[o + 1] = int(min(255.0, (fg * ai + bg_c * ring) * inv_a) + 0.5)
+                    out[o + 2] = int(min(255.0, (fb * ai + bb_c * ring) * inv_a) + 0.5)
+                    out[o + 3] = int(ao * 255.0 + 0.5)
+
+    return png_encode(width, height, bytes(out), channels=channels)
+
+
 # --------------------------------------------------------------------------- resampling
 def resize_rgba(width: int, height: int, pixels: bytes, new_w: int, new_h: int) -> bytes:
     """Bilinear resize of an RGBA buffer (premultiplied while blending, so edges stay clean)."""
